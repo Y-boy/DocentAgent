@@ -106,51 +106,19 @@ Braces denote runtime inputs. Named placeholders denote optional instructions. I
 
 > JSON: `preferred_fact_id` and `reason`.
 
+> **Note:** The subsumption prompt returns a preferred fact identifier. The consolidation step determines which facts to retain.
+
 ## S2. Builder: Fact-Exhibit Association
 
-### S2.1 Bidirectional Association Discovery
+The following summaries describe the Chinese prompts and recorded outputs. An item may be a single work or a group displayed together. A fact may support multiple items or remain unlinked. A shared topic or brand alone is insufficient.
 
-**System message**
+| Stage | Instruction | Recorded response |
+|---|---|---|
+| Discovery | Propose plausible fact–item pairs in the specified direction using batch identifiers. Each item card contains the observed identity and up to three recent verified cues, each limited to 80 characters. Use the cues only to find candidates. | Return up to 40 pairs per call in a JSON array under the key `pairs`. An empty array is allowed. |
+| Verification | Assess each pair independently using the fact and observed item identity. Iterative verification also supplies up to 600 characters from the first available context block. Check whether the fact provides evidence about the work or its documented context. | Return one label per batch key. The allowed values are `linked_high`, `linked_medium` and `not_linked`. |
+| Re-audit | Reassess each active link against the evidence. Prior acceptance and derived cues cannot establish identity. | Return `retain` or `reject` for each local key. |
 
-> Propose candidate fact and exhibit associations for recall. A proposal is not proof of a link.
-
-**User template**
-
-> In the specified `{instruction}`, compare the supplied fact batch `{fact_batch_json}` and exhibit batch `{card_batch_json}`. Consider fact-to-exhibit and exhibit-to-fact discovery in their respective calls. Use `observed_identity` from exhibit configuration to identify possible referents; `verified_derived_clues` are retrieval cues only. Do not alter facts. Similarity of names, sources, themes, or brands alone does not establish a link. `heading_path` is structural metadata; `source_file` is not proof of identity. Return only IDs from these batches. An empty `candidates` array is allowed. Round: `{round_index}`.
-
-**Output format**
-
-> JSON: `candidates[]` with `fact_id`, `item_id`, `association_clues`, and `reason`.
-
-### S2.2 Association Verification
-
-**System message**
-
-> You are a conservative fact and exhibit identity verifier; avoid circular proof.
-
-**User template**
-
-> For `{candidate_json}`, judge whether the fact `{fact_summary_json}` and its source `{fact_context_json}` identify the specific exhibit `{card_json}`. Derived cues and candidate origins can aid recall but are not supporting evidence. Mark `linked` only when source evidence supports this particular exhibit; mark `not_linked` for thematic similarity, insufficient evidence, ambiguous identity, or an exhibition-wide claim. Return reasons and the requested identity checks and confidence; do not substitute an alias decision field.
-
-**Output format**
-
-> JSON: `verification_decision`, `verification_reason`, `identity_decision`, `identity_checks`, and `link_confidence`.
-
-### S2.3 Accepted Link Reaudit
-
-**System message**
-
-> Conservatively review a previously accepted fact and exhibit link. A historical link is not evidence.
-
-**User template**
-
-> Reassess the accepted `{link_json}` against fact `{fact_summary_json}`, original evidence `{fact_context_json}`, and observed exhibit identity `{card_json}`. Do not use other accepted links, derived cues, or the prior decision as proof. Check homonyms, products sharing a brand, cross-exhibit contamination, and missing evidence. Use `{neighborhood_json}` only to spot possible conflicts. Keep the link only if the particular exhibit is still supported; otherwise remove it.
-
-**Output format**
-
-> JSON: binary `keep` or `remove` decision with `reason`.
-
-> **Note:** The subsumption prompt returns a preferred fact identifier. The consolidation step determines which facts to retain.
+The system maps the three verification labels to 0.9, 0.6 and 0.1, respectively. These scores are not calibrated probabilities. A linked decision with a score of at least 0.55 qualifies for re-audit. After re-audit and cue updates, the search stops if the active link set has not changed or the round limit has been reached.
 
 ## S3. Base Docent Script Generation
 
